@@ -2,7 +2,8 @@
 # ==============================================================================
 #  SABBIR XYZ GLORY — Premium Telegram Bot Interface
 #  Features: Real Launch, Refund System, Admin Panel, Slot Management, Referrals
-#  Line Count: ~1000+ Lines (Fully Expanded & Documented)
+#  UI: Premium Fancy Fonts & Box Design
+#  Note: Contact Support button removed as per request.
 # ==============================================================================
 
 import asyncio
@@ -31,37 +32,41 @@ from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError
 # ==============================================================================
 # 1. CONFIGURATION & CONSTANTS
 # ==============================================================================
-BOT_TOKEN = "9157705448:AAE1nRtXEM8OOjT15x-5c7OHMxJfAiAMduY"
+BOT_TOKEN = "9157705448:AAFTkY6pz3x-j4hJns2wU5B9ylvkb27BfxA"
 ADMIN_ID = 8752830051
 
+# Force Join Channels
 CHANNELS = [
     {"name": "CHANNEL 1", "username": "@dev_xyz1", "url": "https://t.me/dev_xyz1"},
     {"name": "CHANNEL 2", "username": "@sabbirxyz20", "url": "https://t.me/sabbirxyz20"},
     {"name": "CHANNEL 3", "username": "@sell_root", "url": "https://t.me/sell_root"},
 ]
 
+# URLs & Credits
 BUY_CREDIT_URL = "https://t.me/SABBIR_XYZ10"
-SUPPORT_URL = "https://t.me/SABBIR_XYZ10"
 REF_BONUS = 1
 LAUNCH_COST = 4
 MAX_SLOTS = 10 # ম্যাক্সিমাম কতগুলো স্লট ইউজার রাখতে পারবে
 
+# Paths & Timers
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 USERS_FILE = os.path.join(BASE_DIR, "tg_users.json")
 COUPONS_FILE = os.path.join(BASE_DIR, "tg_coupons.json")
 BOT_START_TIME = time.time()
 
 # Backend Integration (app.py)
+IMPORT_ERROR = ""
 try:
     import app as jxe_app
     APP_OK = True
     print("[SYSTEM] app.py integrated successfully. Real launches ENABLED.")
 except Exception as e:
     APP_OK = False
+    IMPORT_ERROR = str(e)
     print(f"[SYSTEM WARNING] app.py not found: {e}. Launches will fail safely.")
 
 # ==============================================================================
-# 2. DATABASE (JSON STORAGE)
+# 2. DATABASE MANAGEMENT (JSON STORAGE)
 # ==============================================================================
 def load_json(path: str, default: Any = None) -> Any:
     if default is None: default = {}
@@ -80,9 +85,6 @@ def save_json(path: str, data: Any) -> None:
     except Exception as e:
         print(f"[DB ERROR] Failed to save {path}: {e}")
 
-# ==============================================================================
-# 3. USER MANAGEMENT
-# ==============================================================================
 def get_all_users() -> Dict[str, Any]:
     return load_json(USERS_FILE, {})
 
@@ -124,7 +126,7 @@ def upsert_user(uid: int, username: Optional[str], name: Optional[str], ref_by: 
         users[key]["username"] = username or users[key].get("username", "")
         users[key]["name"] = name or users[key].get("name", "User")
 
-    # Referral Logic
+    # Referral Logic: Give bonus to the referrer
     if is_new and ref_by:
         ref_key = str(ref_by)
         if ref_key in users and ref_key != key:
@@ -136,22 +138,20 @@ def upsert_user(uid: int, username: Optional[str], name: Optional[str], ref_by: 
     return users[key]
 
 # ==============================================================================
-# 4. FSM STATES (Form Management)
+# 3. FSM STATES (Form Management)
 # ==============================================================================
 class UserStates(StatesGroup):
     waiting_for_guild = State()
     waiting_for_coupon = State()
-    waiting_for_support = State()
 
 class AdminStates(StatesGroup):
-    waiting_for_user_id = State()
     waiting_for_grant_amount = State()
     waiting_for_broadcast_msg = State()
     waiting_for_coupon_code = State()
     waiting_for_coupon_credits = State()
 
 # ==============================================================================
-# 5. UTILITIES & UI HELPERS
+# 4. UTILITIES & UI HELPERS
 # ==============================================================================
 def format_time(seconds: float) -> str:
     """Converts seconds to readable format (e.g., 2d 4h 15m)"""
@@ -184,7 +184,7 @@ async def safe_edit(message: Message, text: str, reply_markup: InlineKeyboardMar
         print(f"[EDIT ERROR] {type(e).__name__}: {e}")
 
 # ==============================================================================
-# 6. KEYBOARDS (Premium Layouts)
+# 5. KEYBOARDS (Premium Fancy Layouts)
 # ==============================================================================
 def kb_verify_channels() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[
@@ -207,8 +207,8 @@ def kb_main_menu(is_admin: bool = False) -> InlineKeyboardMarkup:
         [
             InlineKeyboardButton(text="🎟️ 𝐀𝐏𝐏𝐋𝐘 𝐂𝐎𝐔𝐏𝐎𝐍", callback_data="menu_coupon"),
             InlineKeyboardButton(text="💳 𝐁𝐔𝐘 𝐂𝐑𝐄𝐃𝐈𝐓", url=BUY_CREDIT_URL)
-        ],
-        [InlineKeyboardButton(text="📞 𝐂𝐎𝐍𝐓𝐀𝐂𝐓 𝐒𝐔𝐏𝐏𝐎𝐑𝐓", url=SUPPORT_URL)]
+        ]
+        # Contact Support Button Removed as per request
     ]
     if is_admin:
         kb.append([InlineKeyboardButton(text="👑  𝐀𝐃𝐌𝐈𝐍  𝐏𝐀𝐍𝐄𝐋  👑", callback_data="admin_main")])
@@ -236,13 +236,10 @@ def kb_admin_panel() -> InlineKeyboardMarkup:
     ])
 
 # ==============================================================================
-# 7. ROUTER INITIALIZATION
+# 6. ROUTER INITIALIZATION & TEXTS
 # ==============================================================================
 router = Router()
 
-# ==============================================================================
-# 8. MAIN MENU TEXT GENERATOR
-# ==============================================================================
 def text_main_menu(user: Dict[str, Any]) -> str:
     name = user.get("name", "User")
     credits = user.get("credits", 0)
@@ -265,7 +262,7 @@ def text_main_menu(user: Dict[str, Any]) -> str:
     )
 
 # ==============================================================================
-# 9. USER HANDLERS (Start, Verify, Menu, Profile, Refer)
+# 7. USER HANDLERS (Start, Verify, Menu, Profile, Refer)
 # ==============================================================================
 @router.message(CommandStart())
 async def cmd_start(message: Message, command: CommandObject):
@@ -334,7 +331,7 @@ async def cb_verify_join(callback: CallbackQuery):
                     parse_mode=ParseMode.HTML
                 )
             except Exception:
-                pass # Referrer might have blocked bot
+                pass
 
     updated_user = get_user(callback.from_user.id)
     await safe_edit(
@@ -394,7 +391,7 @@ async def cb_refer(callback: CallbackQuery):
     await safe_edit(callback.message, text, kb_back())
 
 # ==============================================================================
-# 10. LAUNCH BOT FLOW
+# 8. LAUNCH BOT FLOW (Real Integration)
 # ==============================================================================
 @router.callback_query(F.data == "menu_launch")
 async def cb_launch_start(callback: CallbackQuery):
@@ -455,11 +452,10 @@ async def msg_launch_guild(message: Message, state: FSMContext):
     )
 
     if not APP_OK:
-        # Refund if backend missing
         update_user(message.from_user.id, credits=user["credits"])
         return await status_msg.edit_text(
-            text="❌ <b>BACKEND ERROR</b>\n\n"
-                 "The core launch module (app.py) is missing or failed to load.\n"
+            text=f"❌ <b>BACKEND ERROR</b>\n\n"
+                 f"Details: <code>{IMPORT_ERROR}</code>\n\n"
                  f"<b>{LAUNCH_COST} Credits Refunded.</b>",
             reply_markup=kb_main_menu(message.from_user.id == ADMIN_ID),
             parse_mode=ParseMode.HTML
@@ -467,7 +463,6 @@ async def msg_launch_guild(message: Message, state: FSMContext):
 
     # Launch Animation & API Call
     try:
-        # Simulating progress animation
         for i in range(1, 5):
             await asyncio.sleep(0.8)
             bar = "🟢" * i + "⚪" * (4 - i)
@@ -479,15 +474,12 @@ async def msg_launch_guild(message: Message, state: FSMContext):
                 parse_mode=ParseMode.HTML
             )
             
-        # Call the actual app.py function
         accounts = await jxe_app.create_four_accounts(region, guild_id, LAUNCH_COST)
-        
     except Exception as e:
         print(f"[LAUNCH EXCEPTION] {e}")
         accounts = []
 
     if not accounts:
-        # Refund Logic
         update_user(message.from_user.id, credits=user["credits"])
         return await status_msg.edit_text(
             text="❌ <b>𝐋𝐀𝐔𝐍𝐂𝐇  𝐅𝐀𝐈𝐋𝐄𝐃!</b>\n\n"
@@ -525,7 +517,7 @@ async def msg_launch_guild(message: Message, state: FSMContext):
     )
 
 # ==============================================================================
-# 11. MY BOT (SLOTS MANAGEMENT)
+# 9. MY BOT (SLOTS MANAGEMENT)
 # ==============================================================================
 @router.callback_query(F.data == "menu_my_bot")
 async def cb_my_bot(callback: CallbackQuery):
@@ -587,7 +579,6 @@ async def cb_slot_details(callback: CallbackQuery):
         uid = uids[i]
         name = names[i] if i < len(names) else "Unknown"
         
-        # Fetch Live Status from app.py
         if APP_OK:
             live_data = jxe_app.bot_state.get_account(uid)
             status = live_data.get("status", "CONNECTING")
@@ -606,7 +597,7 @@ async def cb_slot_details(callback: CallbackQuery):
     await safe_edit(callback.message, text, kb_back("menu_my_bot"))
 
 # ==============================================================================
-# 12. COUPON SYSTEM
+# 10. COUPON SYSTEM
 # ==============================================================================
 @router.callback_query(F.data == "menu_coupon")
 async def cb_coupon_menu(callback: CallbackQuery, state: FSMContext):
@@ -648,7 +639,7 @@ async def msg_apply_coupon(message: Message, state: FSMContext):
     )
 
 # ==============================================================================
-# 13. ADMIN PANEL & FEATURES
+# 11. ADMIN PANEL & FEATURES
 # ==============================================================================
 @router.callback_query(F.data == "admin_main")
 async def cb_admin_main(callback: CallbackQuery):
@@ -688,11 +679,9 @@ async def cb_admin_users(callback: CallbackQuery):
     
     users = get_all_users()
     kb_buttons = []
-    
-    # Sort by credits desc
     sorted_users = sorted(users.items(), key=lambda x: x[1].get("credits", 0), reverse=True)
     
-    for uid, u in sorted_users[:30]: # Limit to 30 for UI
+    for uid, u in sorted_users[:30]:
         name = u.get("name", "User")[:10]
         credits = u.get("credits", 0)
         kb_buttons.append([
@@ -817,7 +806,7 @@ async def msg_admin_broadcast(message: Message, state: FSMContext):
                 message_id=message.message_id
             )
             success += 1
-            await asyncio.sleep(0.05) # Prevent flood limits
+            await asyncio.sleep(0.05)
         except Exception:
             failed += 1
             
@@ -912,22 +901,21 @@ async def cb_admin_coupon_finalize(callback: CallbackQuery, state: FSMContext):
     )
 
 # ==============================================================================
-# 14. GLOBAL ERROR HANDLER
+# 12. GLOBAL ERROR HANDLER
 # ==============================================================================
 async def global_error_handler(event: ErrorEvent):
     print(f"\n{'='*60}")
     print(f"[UNHANDLED ERROR] {type(event.exception).__name__}: {event.exception}")
     traceback.print_exception(type(event.exception), event.exception, event.exception.__traceback__)
     print(f"{'='*60}\n")
-    return True # Mark as handled to prevent crash
+    return True
 
 # ==============================================================================
-# 15. BOT STARTUP & MAIN LOOP
+# 13. BOT STARTUP & MAIN LOOP
 # ==============================================================================
 async def set_bot_commands(bot: Bot):
     commands = [
         BotCommand(command="start", description="🚀 Start the bot & open main menu"),
-        BotCommand(command="help", description="📞 Get support & help"),
     ]
     await bot.set_my_commands(commands, scope=BotCommandScopeDefault())
 
@@ -942,7 +930,7 @@ async def main():
     dp.include_router(router)
     dp.errors.register(global_error_handler)
 
-    # Start Health Check Web Server (for Railway/Render)
+    # Start Health Check Web Server (for Render)
     try:
         from aiohttp import web
         app = web.Application()
