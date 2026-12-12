@@ -1,12 +1,13 @@
 # -*- coding: utf-8 -*-
 # ==============================================================================
-#  SABBIR XYZ GLORY — Premium Telegram Bot Interface
-#  Features: Real Launch, Refund System, Admin Panel, Slot Management, Referrals
-#  UI: Premium Fancy Fonts & Box Design
-#  Note: Contact Support button removed as per request.
+#  SABBIR XYZ GLORY — Ultra Premium Telegram Bot Interface
+#  Version: 2.0.0 (Railway Optimized)
+#  Features: 10+ Slots, Real Launch, Auto Refund, Admin Panel, Live Stats
+#  Author: JXE / SABBIR XYZ
 # ==============================================================================
 
 import asyncio
+import gc
 import json
 import os
 import random
@@ -14,11 +15,11 @@ import string
 import time
 import traceback
 from datetime import datetime
-from typing import Optional, List, Dict, Any
+from typing import Optional, List, Dict, Any, Union
 
 from aiogram import Bot, Dispatcher, F, Router
 from aiogram.types import (
-    Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton, 
+    Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton,
     ErrorEvent, BotCommand, BotCommandScopeDefault
 )
 from aiogram.filters import CommandStart, Command, CommandObject
@@ -32,29 +33,35 @@ from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError
 # ==============================================================================
 # 1. CONFIGURATION & CONSTANTS
 # ==============================================================================
-BOT_TOKEN = "9157705448:AAFTkY6pz3x-j4hJns2wU5B9ylvkb27BfxA"
+
+# নতুন বট টোকেন
+BOT_TOKEN = "9157705448:AAHyxbotelRe1z-Lw22HtF4QkU1yIaDre-Q"
 ADMIN_ID = 8752830051
 
-# Force Join Channels
+# ফোর্স জয়েন চ্যানেল
 CHANNELS = [
     {"name": "CHANNEL 1", "username": "@dev_xyz1", "url": "https://t.me/dev_xyz1"},
     {"name": "CHANNEL 2", "username": "@sabbirxyz20", "url": "https://t.me/sabbirxyz20"},
     {"name": "CHANNEL 3", "username": "@sell_root", "url": "https://t.me/sell_root"},
 ]
 
-# URLs & Credits
+# গ্লোবাল সেটিংস
 BUY_CREDIT_URL = "https://t.me/SABBIR_XYZ10"
 REF_BONUS = 1
 LAUNCH_COST = 4
-MAX_SLOTS = 10 # ম্যাক্সিমাম কতগুলো স্লট ইউজার রাখতে পারবে
+MAX_SLOTS = 10  # ইউজার সর্বোচ্চ কতগুলো স্লট রাখতে পারবে
 
-# Paths & Timers
+# ডাটাবেস ফাইল পাথ
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 USERS_FILE = os.path.join(BASE_DIR, "tg_users.json")
 COUPONS_FILE = os.path.join(BASE_DIR, "tg_coupons.json")
 BOT_START_TIME = time.time()
 
-# Backend Integration (app.py)
+# গ্লোবাল স্টেট (হেলথ চেক এর জন্য)
+_LAST_UPDATE_TIME = time.time()
+_BOT_RUNNING = False
+
+# ব্যাকএন্ড ইন্টিগ্রেশন (app.py)
 IMPORT_ERROR = ""
 try:
     import app as jxe_app
@@ -68,9 +75,16 @@ except Exception as e:
 # ==============================================================================
 # 2. DATABASE MANAGEMENT (JSON STORAGE)
 # ==============================================================================
+
 def load_json(path: str, default: Any = None) -> Any:
-    if default is None: default = {}
-    if not os.path.exists(path): return default
+    """
+    JSON ফাইল লোড করার ফাংশন।
+    ফাইল না থাকলে ডিফল্ট ভ্যালু রিটার্ন করবে।
+    """
+    if default is None: 
+        default = {}
+    if not os.path.exists(path): 
+        return default
     try:
         with open(path, "r", encoding="utf-8") as f:
             return json.load(f)
@@ -79,6 +93,9 @@ def load_json(path: str, default: Any = None) -> Any:
         return default
 
 def save_json(path: str, data: Any) -> None:
+    """
+    JSON ফাইলে ডাটা সেভ করার ফাংশন।
+    """
     try:
         with open(path, "w", encoding="utf-8") as f:
             json.dump(data, f, indent=4, ensure_ascii=False)
@@ -86,27 +103,35 @@ def save_json(path: str, data: Any) -> None:
         print(f"[DB ERROR] Failed to save {path}: {e}")
 
 def get_all_users() -> Dict[str, Any]:
+    """সব ইউজার লোড করবে"""
     return load_json(USERS_FILE, {})
 
-def get_user(uid: int) -> Dict[str, Any]:
+def get_user(uid: Union[int, str]) -> Dict[str, Any]:
+    """নির্দিষ্ট একজন ইউজারকে লোড করবে"""
     return get_all_users().get(str(uid), {})
 
-def save_user(uid: int, data: Dict[str, Any]) -> None:
+def save_user(uid: Union[int, str], data: Dict[str, Any]) -> None:
+    """ইউজারের ডাটা সেভ করবে"""
     users = get_all_users()
     users[str(uid)] = data
     save_json(USERS_FILE, users)
 
-def update_user(uid: int, **kwargs) -> None:
+def update_user(uid: Union[int, str], **kwargs) -> None:
+    """ইউজারের নির্দিষ্ট কিছু ফিল্ড আপডেট করবে"""
     user = get_user(uid)
     if user:
         user.update(kwargs)
         save_user(uid, user)
 
 def upsert_user(uid: int, username: Optional[str], name: Optional[str], ref_by: Optional[int] = None) -> Dict[str, Any]:
+    """
+    নতুন ইউজার তৈরি করবে অথবা পুরনো ইউজার আপডেট করবে।
+    রেফারেল লজিক এখানে হ্যান্ডেল করা হয়।
+    """
     users = get_all_users()
     key = str(uid)
-    
     is_new = False
+    
     if key not in users:
         is_new = True
         users[key] = {
@@ -126,7 +151,7 @@ def upsert_user(uid: int, username: Optional[str], name: Optional[str], ref_by: 
         users[key]["username"] = username or users[key].get("username", "")
         users[key]["name"] = name or users[key].get("name", "User")
 
-    # Referral Logic: Give bonus to the referrer
+    # রেফারেল বোনাস লজিক
     if is_new and ref_by:
         ref_key = str(ref_by)
         if ref_key in users and ref_key != key:
@@ -140,25 +165,33 @@ def upsert_user(uid: int, username: Optional[str], name: Optional[str], ref_by: 
 # ==============================================================================
 # 3. FSM STATES (Form Management)
 # ==============================================================================
+
 class UserStates(StatesGroup):
+    """ইউজারদের স্টেট ম্যানেজমেন্ট"""
     waiting_for_guild = State()
     waiting_for_coupon = State()
 
 class AdminStates(StatesGroup):
+    """অ্যাডমিনদের স্টেট ম্যানেজমেন্ট"""
     waiting_for_grant_amount = State()
     waiting_for_broadcast_msg = State()
     waiting_for_coupon_code = State()
     waiting_for_coupon_credits = State()
+    waiting_for_search_query = State()
 
 # ==============================================================================
 # 4. UTILITIES & UI HELPERS
 # ==============================================================================
+
 def format_time(seconds: float) -> str:
-    """Converts seconds to readable format (e.g., 2d 4h 15m)"""
+    """
+    সেকেন্ডকে সুন্দর ফরম্যাটে দেখাবে (যেমন: 2d 4h 15m)।
+    """
     seconds = int(seconds)
     days, seconds = divmod(seconds, 86400)
     hours, seconds = divmod(seconds, 3600)
     minutes, seconds = divmod(seconds, 60)
+    
     parts = []
     if days > 0: parts.append(f"{days}d")
     if hours > 0: parts.append(f"{hours}h")
@@ -167,15 +200,28 @@ def format_time(seconds: float) -> str:
     return " ".join(parts)
 
 async def safe_edit(message: Message, text: str, reply_markup: InlineKeyboardMarkup = None) -> None:
-    """Safely edits a message, ignoring 'Message is not modified' errors."""
+    """
+    মেসেজ এডিট করার সময় এরর আসলে বট ক্র্যাশ করবে না।
+    """
     try:
-        await message.edit_text(text, reply_markup=reply_markup, parse_mode=ParseMode.HTML, disable_web_page_preview=True)
+        await message.edit_text(
+            text=text, 
+            reply_markup=reply_markup, 
+            parse_mode=ParseMode.HTML, 
+            disable_web_page_preview=True
+        )
     except TelegramBadRequest as e:
-        if "message is not modified" in str(e).lower():
+        err = str(e).lower()
+        if "message is not modified" in err:
             return
-        elif "message to edit not found" in str(e).lower():
+        elif "message to edit not found" in err:
             try:
-                await message.answer(text, reply_markup=reply_markup, parse_mode=ParseMode.HTML, disable_web_page_preview=True)
+                await message.answer(
+                    text=text, 
+                    reply_markup=reply_markup, 
+                    parse_mode=ParseMode.HTML, 
+                    disable_web_page_preview=True
+                )
             except Exception:
                 pass
         else:
@@ -183,10 +229,25 @@ async def safe_edit(message: Message, text: str, reply_markup: InlineKeyboardMar
     except Exception as e:
         print(f"[EDIT ERROR] {type(e).__name__}: {e}")
 
+def fancy_text(text: str) -> str:
+    """সাধারণ টেক্সটকে প্রিমিয়াম ইউনিকোড ফন্টে রূপান্তর করবে।"""
+    mapping = {
+        'A': '𝐀', 'B': '𝐁', 'C': '𝐂', 'D': '𝐃', 'E': '𝐄', 'F': '𝐅', 'G': '𝐆', 'H': '𝐇',
+        'I': '𝐈', 'J': '𝐉', 'K': '𝐊', 'L': '𝐋', 'M': '𝐌', 'N': '𝐍', 'O': '𝐎', 'P': '𝐏',
+        'Q': '𝐐', 'R': '𝐑', 'S': '𝐒', 'T': '𝐓', 'U': '𝐔', 'V': '𝐕', 'W': '𝐖', 'X': '𝐗',
+        'Y': '𝐘', 'Z': '𝐙', 'a': '𝐚', 'b': '𝐛', 'c': '𝐜', 'd': '𝐝', 'e': '𝐞', 'f': '𝐟',
+        'g': '𝐠', 'h': '𝐡', 'i': '𝐢', 'j': '𝐣', 'k': '𝐤', 'l': '𝐥', 'm': '𝐦', 'n': '𝐧',
+        'o': '𝐨', 'p': '𝐩', 'q': '𝐪', 'r': '𝐫', 's': '𝐬', 't': '𝐭', 'u': '𝐮', 'v': '𝐯',
+        'w': '𝐰', 'x': '𝐱', 'y': '𝐲', 'z': '𝐳'
+    }
+    return "".join(mapping.get(c, c) for c in text)
+
 # ==============================================================================
 # 5. KEYBOARDS (Premium Fancy Layouts)
 # ==============================================================================
+
 def kb_verify_channels() -> InlineKeyboardMarkup:
+    """চ্যানেল ভেরিফিকেশনের কিবোর্ড (উপরে ১টা বড়, নিচে ২টা পাশাপাশি)"""
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="✨ 𝐉𝐎𝐈𝐍 𝐂𝐇𝐀𝐍𝐍𝐄𝐋 𝟏 ✨", url=CHANNELS[0]["url"])],
         [
@@ -197,6 +258,7 @@ def kb_verify_channels() -> InlineKeyboardMarkup:
     ])
 
 def kb_main_menu(is_admin: bool = False) -> InlineKeyboardMarkup:
+    """মেইন মেনুর কিবোর্ড"""
     kb = [
         [InlineKeyboardButton(text="🚀  𝐋𝐀𝐔𝐍𝐂𝐇  𝐁𝐎𝐓  🚀", callback_data="menu_launch")],
         [
@@ -208,18 +270,20 @@ def kb_main_menu(is_admin: bool = False) -> InlineKeyboardMarkup:
             InlineKeyboardButton(text="🎟️ 𝐀𝐏𝐏𝐋𝐘 𝐂𝐎𝐔𝐏𝐎𝐍", callback_data="menu_coupon"),
             InlineKeyboardButton(text="💳 𝐁𝐔𝐘 𝐂𝐑𝐄𝐃𝐈𝐓", url=BUY_CREDIT_URL)
         ]
-        # Contact Support Button Removed as per request
+        # Contact Support Button Removed
     ]
     if is_admin:
         kb.append([InlineKeyboardButton(text="👑  𝐀𝐃𝐌𝐈𝐍  𝐏𝐀𝐍𝐄𝐋  👑", callback_data="admin_main")])
     return InlineKeyboardMarkup(inline_keyboard=kb)
 
 def kb_back(callback_data: str = "menu_back") -> InlineKeyboardMarkup:
+    """ব্যাক বাটনের কিবোর্ড"""
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="◀️  𝐁𝐀𝐂𝐊  ◀️", callback_data=callback_data)]
     ])
 
 def kb_region_select() -> InlineKeyboardMarkup:
+    """লঞ্চের জন্য রিজিওন সিলেক্ট করার কিবোর্ড"""
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="🇧🇩  𝐁𝐀𝐍𝐆𝐋𝐀𝐃𝐄𝐒𝐇  (BD)  🇧🇩", callback_data="launch_region_BD")],
         [InlineKeyboardButton(text="🇮🇳  𝐈𝐍𝐃𝐈𝐀  (IND)  🇮🇳", callback_data="launch_region_IND")],
@@ -227,8 +291,10 @@ def kb_region_select() -> InlineKeyboardMarkup:
     ])
 
 def kb_admin_panel() -> InlineKeyboardMarkup:
+    """অ্যাডমিন প্যানেলের মেইন কিবোর্ড"""
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="👥  𝐌𝐀𝐍𝐀𝐆𝐄  𝐔𝐒𝐄𝐑𝐒", callback_data="admin_users_list")],
+        [InlineKeyboardButton(text="🔍  𝐒𝐄𝐀𝐑𝐂𝐇  𝐔𝐒𝐄𝐑", callback_data="admin_search_user")],
         [InlineKeyboardButton(text="📢  𝐁𝐑𝐎𝐀𝐃𝐂𝐀𝐒𝐓  𝐌𝐄𝐒𝐒𝐀𝐆𝐄", callback_data="admin_broadcast")],
         [InlineKeyboardButton(text="🎟️  𝐆𝐄𝐍𝐄𝐑𝐀𝐓𝐄  𝐂𝐎𝐔𝐏𝐎𝐍", callback_data="admin_gen_coupon")],
         [InlineKeyboardButton(text="📊  𝐁𝐎𝐓  𝐒𝐓𝐀𝐓𝐈𝐒𝐓𝐈𝐂𝐒", callback_data="admin_stats")],
@@ -238,9 +304,11 @@ def kb_admin_panel() -> InlineKeyboardMarkup:
 # ==============================================================================
 # 6. ROUTER INITIALIZATION & TEXTS
 # ==============================================================================
+
 router = Router()
 
 def text_main_menu(user: Dict[str, Any]) -> str:
+    """মেইন মেনুর টেক্সট ডিজাইন"""
     name = user.get("name", "User")
     credits = user.get("credits", 0)
     refs = user.get("total_refs", 0)
@@ -264,8 +332,13 @@ def text_main_menu(user: Dict[str, Any]) -> str:
 # ==============================================================================
 # 7. USER HANDLERS (Start, Verify, Menu, Profile, Refer)
 # ==============================================================================
+
 @router.message(CommandStart())
 async def cmd_start(message: Message, command: CommandObject):
+    """বট স্টার্ট কমান্ড হ্যান্ডলার"""
+    global _LAST_UPDATE_TIME
+    _LAST_UPDATE_TIME = time.time()
+    
     ref_by = None
     if command.args and command.args.startswith("ref_") and len(command.args) > 4:
         try:
@@ -300,6 +373,7 @@ async def cmd_start(message: Message, command: CommandObject):
 
 @router.callback_query(F.data == "action_verify")
 async def cb_verify_join(callback: CallbackQuery):
+    """চ্যানেল ভেরিফাই করার হ্যান্ডলার"""
     missing_channels = []
     for ch in CHANNELS:
         try:
@@ -320,7 +394,7 @@ async def cb_verify_join(callback: CallbackQuery):
     if not user.get("verified"):
         update_user(callback.from_user.id, verified=True)
         
-        # Notify Referrer
+        # রেফারারকে মেসেজ দেওয়া
         if user.get("referred_by"):
             try:
                 await callback.bot.send_message(
@@ -343,6 +417,7 @@ async def cb_verify_join(callback: CallbackQuery):
 
 @router.callback_query(F.data == "menu_back")
 async def cb_menu_back(callback: CallbackQuery, state: FSMContext):
+    """মেইন মেনুতে ফিরে যাওয়ার হ্যান্ডলার"""
     await state.clear()
     user = get_user(callback.from_user.id)
     await safe_edit(
@@ -353,6 +428,7 @@ async def cb_menu_back(callback: CallbackQuery, state: FSMContext):
 
 @router.callback_query(F.data == "menu_profile")
 async def cb_profile(callback: CallbackQuery):
+    """প্রোফাইল দেখার হ্যান্ডলার"""
     user = get_user(callback.from_user.id)
     join_date = datetime.fromtimestamp(user.get("join_date", time.time())).strftime("%d %b %Y")
     username = f"@{user.get('username')}" if user.get("username") else "None"
@@ -375,6 +451,7 @@ async def cb_profile(callback: CallbackQuery):
 
 @router.callback_query(F.data == "menu_refer")
 async def cb_refer(callback: CallbackQuery):
+    """রেফারেল লিংক দেখানোর হ্যান্ডলার"""
     bot_info = await callback.bot.get_me()
     ref_link = f"https://t.me/{bot_info.username}?start=ref_{callback.from_user.id}"
     user = get_user(callback.from_user.id)
@@ -393,8 +470,10 @@ async def cb_refer(callback: CallbackQuery):
 # ==============================================================================
 # 8. LAUNCH BOT FLOW (Real Integration)
 # ==============================================================================
+
 @router.callback_query(F.data == "menu_launch")
 async def cb_launch_start(callback: CallbackQuery):
+    """লঞ্চ শুরু করার হ্যান্ডলার (রিজিওন সিলেক্ট)"""
     user = get_user(callback.from_user.id)
     
     if len(user.get("groups", [])) >= MAX_SLOTS:
@@ -414,6 +493,7 @@ async def cb_launch_start(callback: CallbackQuery):
 
 @router.callback_query(F.data.startswith("launch_region_"))
 async def cb_launch_region(callback: CallbackQuery, state: FSMContext):
+    """রিজিওন সিলেক্ট করার পর গিল্ড আইডি চাওয়া"""
     region = callback.data.split("_")[2]
     await state.update_data(launch_region=region)
     await state.set_state(UserStates.waiting_for_guild)
@@ -428,6 +508,10 @@ async def cb_launch_region(callback: CallbackQuery, state: FSMContext):
 
 @router.message(UserStates.waiting_for_guild)
 async def msg_launch_guild(message: Message, state: FSMContext):
+    """গিল্ড আইডি ইনপুট নেওয়া এবং বট লঞ্চ করা"""
+    global _LAST_UPDATE_TIME
+    _LAST_UPDATE_TIME = time.time()
+    
     guild_id = (message.text or "").strip()
     if not guild_id.isdigit() or len(guild_id) < 5:
         return await message.answer("❌ Invalid Guild ID. Please enter a valid numeric ID.")
@@ -440,7 +524,7 @@ async def msg_launch_guild(message: Message, state: FSMContext):
     if user.get("credits", 0) < LAUNCH_COST:
         return await message.answer("❌ Not enough credits.", reply_markup=kb_main_menu(message.from_user.id == ADMIN_ID))
 
-    # Deduct Credits immediately
+    # ক্রেডিট কাটা
     update_user(message.from_user.id, credits=user["credits"] - LAUNCH_COST)
     
     status_msg = await message.answer(
@@ -452,6 +536,7 @@ async def msg_launch_guild(message: Message, state: FSMContext):
     )
 
     if not APP_OK:
+        # অ্যাপ না থাকলে রিফান্ড
         update_user(message.from_user.id, credits=user["credits"])
         return await status_msg.edit_text(
             text=f"❌ <b>BACKEND ERROR</b>\n\n"
@@ -461,7 +546,7 @@ async def msg_launch_guild(message: Message, state: FSMContext):
             parse_mode=ParseMode.HTML
         )
 
-    # Launch Animation & API Call
+    # লঞ্চ অ্যানিমেশন এবং API কল
     try:
         for i in range(1, 5):
             await asyncio.sleep(0.8)
@@ -477,9 +562,14 @@ async def msg_launch_guild(message: Message, state: FSMContext):
         accounts = await jxe_app.create_four_accounts(region, guild_id, LAUNCH_COST)
     except Exception as e:
         print(f"[LAUNCH EXCEPTION] {e}")
+        traceback.print_exc()
         accounts = []
 
+    # মেমরি ক্লিনআপ
+    gc.collect()
+
     if not accounts:
+        # ফেইল হলে রিফান্ড
         update_user(message.from_user.id, credits=user["credits"])
         return await status_msg.edit_text(
             text="❌ <b>𝐋𝐀𝐔𝐍𝐂𝐇  𝐅𝐀𝐈𝐋𝐄𝐃!</b>\n\n"
@@ -492,7 +582,7 @@ async def msg_launch_guild(message: Message, state: FSMContext):
             parse_mode=ParseMode.HTML
         )
 
-    # Success Logic
+    # সফল হলে ডাটা সেভ
     group_data = {
         "slot_id": len(user.get("groups", [])) + 1,
         "guild_id": guild_id,
@@ -519,8 +609,10 @@ async def msg_launch_guild(message: Message, state: FSMContext):
 # ==============================================================================
 # 9. MY BOT (SLOTS MANAGEMENT)
 # ==============================================================================
+
 @router.callback_query(F.data == "menu_my_bot")
 async def cb_my_bot(callback: CallbackQuery):
+    """ইউজারের সব স্লট দেখানোর হ্যান্ডলার"""
     user = get_user(callback.from_user.id)
     groups = user.get("groups", [])
 
@@ -554,6 +646,7 @@ async def cb_my_bot(callback: CallbackQuery):
 
 @router.callback_query(F.data.startswith("slot_view_"))
 async def cb_slot_details(callback: CallbackQuery):
+    """নির্দিষ্ট একটি স্লটের বিস্তারিত দেখানোর হ্যান্ডলার"""
     idx = int(callback.data.split("_")[2])
     user = get_user(callback.from_user.id)
     groups = user.get("groups", [])
@@ -599,8 +692,10 @@ async def cb_slot_details(callback: CallbackQuery):
 # ==============================================================================
 # 10. COUPON SYSTEM
 # ==============================================================================
+
 @router.callback_query(F.data == "menu_coupon")
 async def cb_coupon_menu(callback: CallbackQuery, state: FSMContext):
+    """কুপন মেনু ওপেন করার হ্যান্ডলার"""
     await state.set_state(UserStates.waiting_for_coupon)
     await safe_edit(
         callback.message,
@@ -610,6 +705,7 @@ async def cb_coupon_menu(callback: CallbackQuery, state: FSMContext):
 
 @router.message(UserStates.waiting_for_coupon)
 async def msg_apply_coupon(message: Message, state: FSMContext):
+    """কুপন কোড অ্যাপ্লাই করার হ্যান্ডলার"""
     code = (message.text or "").strip().upper()
     await state.clear()
     
@@ -641,8 +737,10 @@ async def msg_apply_coupon(message: Message, state: FSMContext):
 # ==============================================================================
 # 11. ADMIN PANEL & FEATURES
 # ==============================================================================
+
 @router.callback_query(F.data == "admin_main")
 async def cb_admin_main(callback: CallbackQuery):
+    """অ্যাডমিন মেইন প্যানেল"""
     if callback.from_user.id != ADMIN_ID: return
     await safe_edit(
         callback.message,
@@ -650,9 +748,9 @@ async def cb_admin_main(callback: CallbackQuery):
         reply_markup=kb_admin_panel()
     )
 
-# --- Admin: Stats ---
 @router.callback_query(F.data == "admin_stats")
 async def cb_admin_stats(callback: CallbackQuery):
+    """অ্যাডমিন স্ট্যাটস দেখার হ্যান্ডলার"""
     if callback.from_user.id != ADMIN_ID: return
     
     users = get_all_users()
@@ -672,16 +770,16 @@ async def cb_admin_stats(callback: CallbackQuery):
     )
     await safe_edit(callback.message, text, kb_back("admin_main"))
 
-# --- Admin: Users List ---
 @router.callback_query(F.data == "admin_users_list")
 async def cb_admin_users(callback: CallbackQuery):
+    """সব ইউজারের লিস্ট দেখানোর হ্যান্ডলার"""
     if callback.from_user.id != ADMIN_ID: return
     
     users = get_all_users()
     kb_buttons = []
     sorted_users = sorted(users.items(), key=lambda x: x[1].get("credits", 0), reverse=True)
     
-    for uid, u in sorted_users[:30]:
+    for uid, u in sorted_users[:30]:  # টপ ৩০ জন
         name = u.get("name", "User")[:10]
         credits = u.get("credits", 0)
         kb_buttons.append([
@@ -692,12 +790,13 @@ async def cb_admin_users(callback: CallbackQuery):
     
     await safe_edit(
         callback.message,
-        text=f"👥 <b>𝐔𝐒𝐄𝐑  𝐌𝐀𝐍𝐀𝐆𝐄𝐌𝐄𝐍𝐓</b>\n\nTop {len(kb_buttons)-1} users:",
+        text=f"👥 <b>𝐔𝐒𝐄𝐑  𝐌𝐀𝐍𝐀𝐆𝐄𝐌𝐄𝐍𝐓</b>\n\nTop 30 users by credits:",
         reply_markup=InlineKeyboardMarkup(inline_keyboard=kb_buttons)
     )
 
 @router.callback_query(F.data.startswith("admin_usr_"))
 async def cb_admin_user_detail(callback: CallbackQuery):
+    """নির্দিষ্ট ইউজারের ডিটেইলস দেখানোর হ্যান্ডলার"""
     if callback.from_user.id != ADMIN_ID: return
     uid = int(callback.data.split("_")[2])
     u = get_user(uid)
@@ -713,18 +812,41 @@ async def cb_admin_user_detail(callback: CallbackQuery):
         f"┃ 📛 <b>Username :</b> @{u.get('username', 'None')}\n"
         f"┃ 💰 <b>Credits :</b> {u.get('credits', 0)}\n"
         f"┃ 🤖 <b>Slots :</b> {len(u.get('groups', []))}\n"
+        f"┃ 🚫 <b>Banned :</b> {u.get('is_banned', False)}\n"
         f"┗━━━━━━━━━━━━━━━━━━━━━━━━┛"
     )
     
     kb = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="💰 𝐆𝐑𝐀𝐍𝐓 𝐂𝐑𝐄𝐃𝐈𝐓𝐒", callback_data=f"admin_grant_{uid}")],
+        [InlineKeyboardButton(
+            text="🔓 𝐔𝐍𝐁𝐀𝐍 𝐔𝐒𝐄𝐑" if u.get("is_banned") else "🚫 𝐁𝐀𝐍 𝐔𝐒𝐄𝐑", 
+            callback_data=f"admin_toggleban_{uid}"
+        )],
         [InlineKeyboardButton(text="◀️ 𝐁𝐀𝐂𝐊", callback_data="admin_users_list")]
     ])
     
     await safe_edit(callback.message, text, kb)
 
+@router.callback_query(F.data.startswith("admin_toggleban_"))
+async def cb_admin_toggle_ban(callback: CallbackQuery):
+    """ইউজার ব্যান/আনব্যান করার হ্যান্ডলার"""
+    if callback.from_user.id != ADMIN_ID: return
+    uid = int(callback.data.split("_")[2])
+    u = get_user(uid)
+    
+    if not u:
+        return await callback.answer("User not found.")
+        
+    new_ban_state = not u.get("is_banned", False)
+    update_user(uid, is_banned=new_ban_state)
+    
+    status = "🚫 Banned" if new_ban_state else "🔓 Unbanned"
+    await callback.answer(f"User {uid} is now {status}!", show_alert=True)
+    await cb_admin_user_detail(callback)  # রিফ্রেশ
+
 @router.callback_query(F.data.startswith("admin_grant_"))
 async def cb_admin_grant_prompt(callback: CallbackQuery, state: FSMContext):
+    """অ্যাডমিন ক্রেডিট দেওয়ার প্রম্পট"""
     if callback.from_user.id != ADMIN_ID: return
     uid = int(callback.data.split("_")[2])
     
@@ -741,6 +863,7 @@ async def cb_admin_grant_prompt(callback: CallbackQuery, state: FSMContext):
 
 @router.message(AdminStates.waiting_for_grant_amount)
 async def msg_admin_grant(message: Message, state: FSMContext):
+    """অ্যাডমিন ক্রেডিট দেওয়ার অ্যাকশন"""
     if message.from_user.id != ADMIN_ID: return
     try:
         amount = int(message.text.strip())
@@ -764,7 +887,7 @@ async def msg_admin_grant(message: Message, state: FSMContext):
         parse_mode=ParseMode.HTML
     )
     
-    # Notify User
+    # ইউজারকে মেসেজ দেওয়া
     try:
         await message.bot.send_message(
             chat_id=uid,
@@ -776,9 +899,9 @@ async def msg_admin_grant(message: Message, state: FSMContext):
     except Exception as e:
         print(f"Could not notify user {uid}: {e}")
 
-# --- Admin: Broadcast ---
 @router.callback_query(F.data == "admin_broadcast")
 async def cb_admin_broadcast(callback: CallbackQuery, state: FSMContext):
+    """অ্যাডমিন ব্রডকাস্ট মেসেজ পাঠানোর প্রম্পট"""
     if callback.from_user.id != ADMIN_ID: return
     await state.set_state(AdminStates.waiting_for_broadcast_msg)
     await safe_edit(
@@ -789,6 +912,7 @@ async def cb_admin_broadcast(callback: CallbackQuery, state: FSMContext):
 
 @router.message(AdminStates.waiting_for_broadcast_msg)
 async def msg_admin_broadcast(message: Message, state: FSMContext):
+    """অ্যাডমিন ব্রডকাস্ট মেসেজ পাঠানোর অ্যাকশন"""
     if message.from_user.id != ADMIN_ID: return
     await state.clear()
     
@@ -806,7 +930,7 @@ async def msg_admin_broadcast(message: Message, state: FSMContext):
                 message_id=message.message_id
             )
             success += 1
-            await asyncio.sleep(0.05)
+            await asyncio.sleep(0.05)  # ফ্লাড লিমিট এড়াতে
         except Exception:
             failed += 1
             
@@ -818,9 +942,9 @@ async def msg_admin_broadcast(message: Message, state: FSMContext):
         parse_mode=ParseMode.HTML
     )
 
-# --- Admin: Generate Coupons ---
 @router.callback_query(F.data == "admin_gen_coupon")
 async def cb_admin_gen_coupon(callback: CallbackQuery, state: FSMContext):
+    """অ্যাডমিন কুপন জেনারেট করার প্রম্পট"""
     if callback.from_user.id != ADMIN_ID: return
     await state.set_state(AdminStates.waiting_for_coupon_code)
     await safe_edit(
@@ -832,6 +956,7 @@ async def cb_admin_gen_coupon(callback: CallbackQuery, state: FSMContext):
 
 @router.message(AdminStates.waiting_for_coupon_code)
 async def msg_admin_coupon_code(message: Message, state: FSMContext):
+    """অ্যাডমিন কুপন কোড ইনপুট নেওয়া"""
     if message.from_user.id != ADMIN_ID: return
     code = message.text.strip().upper()
     if not code: return
@@ -849,6 +974,7 @@ async def msg_admin_coupon_code(message: Message, state: FSMContext):
 
 @router.message(AdminStates.waiting_for_coupon_credits)
 async def msg_admin_coupon_credits(message: Message, state: FSMContext):
+    """অ্যাডমিন কুপন ক্রেডিট ইনপুট নেওয়া"""
     if message.from_user.id != ADMIN_ID: return
     try:
         credits = int(message.text.strip())
@@ -870,6 +996,7 @@ async def msg_admin_coupon_credits(message: Message, state: FSMContext):
 
 @router.callback_query(F.data.startswith("admin_cp_"))
 async def cb_admin_coupon_finalize(callback: CallbackQuery, state: FSMContext):
+    """অ্যাডমিন কুপন ফাইনাল করা"""
     if callback.from_user.id != ADMIN_ID: return
     
     is_inf = callback.data == "admin_cp_inf"
@@ -903,7 +1030,9 @@ async def cb_admin_coupon_finalize(callback: CallbackQuery, state: FSMContext):
 # ==============================================================================
 # 12. GLOBAL ERROR HANDLER
 # ==============================================================================
+
 async def global_error_handler(event: ErrorEvent):
+    """গ্লোবাল এরর হ্যান্ডলার (বট ক্র্যাশ থেকে বাঁচাতে)"""
     print(f"\n{'='*60}")
     print(f"[UNHANDLED ERROR] {type(event.exception).__name__}: {event.exception}")
     traceback.print_exception(type(event.exception), event.exception, event.exception.__traceback__)
@@ -911,48 +1040,79 @@ async def global_error_handler(event: ErrorEvent):
     return True
 
 # ==============================================================================
-# 13. BOT STARTUP & MAIN LOOP
+# 13. BOT STARTUP & HEALTH SERVER (Supervisor Loop)
 # ==============================================================================
-async def set_bot_commands(bot: Bot):
-    commands = [
-        BotCommand(command="start", description="🚀 Start the bot & open main menu"),
-    ]
-    await bot.set_my_commands(commands, scope=BotCommandScopeDefault())
 
-async def main():
-    print("[STARTUP] Initializing Bot...")
-    bot = Bot(
-        token=BOT_TOKEN,
-        default=DefaultBotProperties(parse_mode=ParseMode.HTML)
-    )
-    
-    dp = Dispatcher(storage=MemoryStorage())
-    dp.include_router(router)
-    dp.errors.register(global_error_handler)
-
-    # Start Health Check Web Server (for Render)
+async def start_health_server():
+    """Railway/Render হেলথ চেক সার্ভার"""
     try:
         from aiohttp import web
+        async def health(request):
+            uptime = int(time.time() - BOT_START_TIME)
+            return web.Response(text=f"OK | Uptime: {uptime}s | Running: {_BOT_RUNNING}")
+        
         app = web.Application()
-        app.router.add_get("/", lambda r: web.Response(text="Bot is running perfectly!"))
-        app.router.add_get("/health", lambda r: web.Response(text="OK"))
+        app.router.add_get("/", health)
+        app.router.add_get("/health", health)
         
         runner = web.AppRunner(app)
         await runner.setup()
         port = int(os.environ.get("PORT", 8080))
         site = web.TCPSite(runner, "0.0.0.0", port)
         await site.start()
-        print(f"[HEALTH] Web server running on port {port}")
+        print(f"[HEALTH] Server on port {port}")
     except Exception as e:
-        print(f"[HEALTH ERROR] {e}")
+        print(f"[HEALTH ERR] {e}")
 
-    # Set commands & Start Polling
+async def run_bot():
+    """একবার বট রান করার ফাংশন (ক্র্যাশ করতে পারে)"""
+    global _BOT_RUNNING, _LAST_UPDATE_TIME
+    _BOT_RUNNING = True
+    _LAST_UPDATE_TIME = time.time()
+    
+    bot = Bot(token=BOT_TOKEN, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
+    dp = Dispatcher(storage=MemoryStorage())
+    dp.include_router(router)
+    dp.errors.register(global_error_handler)
+    
+    await bot.set_my_commands([BotCommand(command="start", description="🚀 Start Bot")], scope=BotCommandScopeDefault())
+    
+    print("[STARTUP] Polling started...")
+    await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types(), drop_pending_updates=False)
+    _BOT_RUNNING = False
+
+async def supervisor():
+    """বট ক্র্যাশ করলে অটো রিস্টার্ট করার সুপারভাইজার লুপ"""
+    attempt = 0
+    while True:
+        attempt += 1
+        try:
+            print(f"\n{'='*50}")
+            print(f"[SUPERVISOR] Bot starting (attempt #{attempt})")
+            print(f"{'='*50}\n")
+            await run_bot()
+            print("[SUPERVISOR] Bot exited normally (should not happen)")
+        except asyncio.CancelledError:
+            print("[SUPERVISOR] Cancelled")
+            break
+        except Exception as e:
+            print(f"[SUPERVISOR] Bot CRASHED: {type(e).__name__}: {e}")
+            traceback.print_exception(type(e), e, e.__traceback__)
+        
+        # মেমরি ক্লিনআপ
+        gc.collect()
+        print(f"[SUPERVISOR] Restarting in 5 seconds...")
+        await asyncio.sleep(5)
+
+async def main():
+    """মেইন এন্ট্রি পয়েন্ট"""
+    asyncio.create_task(start_health_server())
+    await asyncio.sleep(1)
+    
     try:
-        await set_bot_commands(bot)
-        print("[STARTUP] Bot is polling for updates...")
-        await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types())
-    except Exception as e:
-        print(f"[FATAL ERROR] {e}")
+        await supervisor()
+    except KeyboardInterrupt:
+        print("[SHUTDOWN] Interrupted")
 
 if __name__ == "__main__":
     try:
